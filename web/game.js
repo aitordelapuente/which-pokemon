@@ -77,9 +77,9 @@ const remote = location.hostname.endsWith("mcbridge.pro");
 // Con ?prueba en la dirección, todo se guarda marcado como prueba y no cuenta.
 const TEST = new URLSearchParams(location.search).has("prueba");
 // Cada partida se registra desde que empieza y con cada respuesta. Si falla, el juego sigue igual.
-async function track(respuesta) {
+async function track(respuesta, visita) {
   if (!remote) return;
-  const body = JSON.stringify({ id: S.id, generacion: S.gen, version: $("version").textContent.slice(1), respuesta, prueba: TEST });
+  const body = JSON.stringify({ id: S.id, generacion: S.gen, version: $("version").textContent.slice(1), respuesta, visita, prueba: TEST });
   for (const wait of [1500, 6000, 0]) {
     try {
       const r = await fetch(API + "-partidas", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true });
@@ -87,6 +87,14 @@ async function track(respuesta) {
     } catch {}
     if (wait) await new Promise(ok => setTimeout(ok, wait));
   }
+}
+// Datos de uso de la partida. No se guarda nada en el navegador ni se reconoce a quien vuelve.
+function visit() {
+  const q = new URLSearchParams(location.search), utm = k => q.get(k) || undefined;
+  let origen;
+  try { origen = new URL(document.referrer).hostname; } catch {}
+  return { idioma: navigator.language, pantalla: `${screen.width}x${screen.height}`, tactil: navigator.maxTouchPoints > 1, origen,
+    utm_source: utm("utm_source"), utm_medium: utm("utm_medium"), utm_campaign: utm("utm_campaign") };
 }
 const local = () => { try { return JSON.parse(localStorage.getItem("wp-scores")) || []; } catch { return []; } };
 const store = remote ? { top: () => api(), add: s => api({ id: s.id, aciertos: s.aciertos, nombre: s.nombre, generacion: s.generacion, prueba: TEST }) } : {
@@ -117,7 +125,7 @@ function makeRound() {
   sheet(Math.floor(m.at / PER)).catch(() => {});
   return { id: m.id, opts: shuffle([{ n: m.name, k: "ok" }, { n: decoy.name, k: "real" }, { n: a, k: "fake" }, { n: b, k: "fake" }]) };
 }
-function start() { Object.assign(S, { id: crypto.randomUUID(), gen, n: 0, view: "play", hits: 0, lives: LIVES, seen: [], ini: [0, 0, 0], slot: 0, entry: null, saved: null }); next = null; beep([[330, .1], [440, .1], [660, .2]]); playMusic(); track(); deal(); }
+function start() { Object.assign(S, { id: crypto.randomUUID(), gen, n: 0, view: "play", hits: 0, lives: LIVES, seen: [], ini: [0, 0, 0], slot: 0, entry: null, saved: null }); next = null; beep([[330, .1], [440, .1], [660, .2]]); playMusic(); track(undefined, visit()); deal(); }
 function deal() { S.round = next ?? makeRound(); next = null; S.picked = null; S.seen.push(S.round.id); S.view = "play"; render(); }
 function answer(i) {
   if (S.view !== "play" || !S.round.opts[i]) return;
@@ -170,7 +178,8 @@ function facts(m) {
   ${m.moves.length ? `<div><h3>Ataques más fuertes</h3><div class="atk">${m.moves.map(([n, t, , p]) => `<div style="--c:${type(t)[1]}"><span title="${esc(type(t)[0])}"></span>${esc(n)}<b>${p || "–"}</b></div>`).join("")}</div></div>` : ""}`;
 }
 const VIEWS = {
-  title: () => `<h2>Adivina el Pokémon por su silueta</h2><p class="lead">De los cuatro nombres, dos son reales y dos inventados. Solo uno es el correcto. Tienes 3 vidas.</p><fieldset class="gens"><legend>Generación</legend>${REGIONS.map((r, i) => `<label><input type="radio" name="gen" id="gen-${i}" value="${i}"${i === gen ? " checked" : ""}><span>${i || "Todas"}</span></label>`).join("")}<p id="region"></p></fieldset><button class="start" id="go">Empezar</button><h2 class="sub">Mejores puntuaciones</h2><ol class="scores" id="top"></ol>`,
+  title: () => `<h2>Adivina el Pokémon por su silueta</h2><p class="lead">De los cuatro nombres, dos son reales y dos inventados. Solo uno es el correcto. Tienes 3 vidas.</p><fieldset class="gens"><legend>Generación</legend>${REGIONS.map((r, i) => `<label><input type="radio" name="gen" id="gen-${i}" value="${i}"${i === gen ? " checked" : ""}><span>${i || "Todas"}</span></label>`).join("")}<p id="region"></p></fieldset><button class="start" id="go">Empezar</button><h2 class="sub">Mejores puntuaciones</h2><ol class="scores" id="top"></ol><p class="note">Al jugar se guardan estadísticas de uso, sin identificarte. <button class="alt" id="privacy">Privacidad</button></p>`,
+  privacy: () => `<h2>Privacidad</h2><div class="card"><p>Con cada partida se guardan tus respuestas y, para saber cómo se usa el juego, estos datos:</p><ul><li>País, región y ciudad aproximados, según tu conexión. No usamos el GPS.</li><li>Navegador, sistema, tipo de dispositivo, tamaño de pantalla e idioma.</li><li>La web desde la que llegas.</li></ul><p>No usamos cookies, no guardamos tu dirección IP y no sabemos si ya habías jugado. Estos datos se borran a los 25 meses. Si firmas, tus tres letras salen en la tabla de puntuaciones.</p></div><button class="start" id="home">Volver</button>`,
   play: () => `<h2>¿Qué Pokémon es?</h2>${S.round.opts.map((o, i) => `<button class="opt" data-i="${i}"><span class="key">${i + 1}</span>${esc(o.n)}</button>`).join("")}`,
   facts: () => {
     const o = S.round.opts, p = o[S.picked], ok = p.k === "ok";
@@ -186,19 +195,19 @@ panel.onchange = e => {
   try { localStorage.setItem("wp-gen", gen); } catch {}
 };
 function render() {
-  const v = S.view, art = $("art"), hidden = v === "play";
+  const v = S.view, art = $("art"), cover = v === "title" || v === "privacy", hidden = cover || v === "play";
   panel.innerHTML = VIEWS[v]();
   $("end").innerHTML = v === "facts" && !S.lives ? `<button class="start" id="go">Fin de la partida <span id="left" aria-hidden="true">${END_WAIT}</span></button>` : "";
   countdown();
-  $("hud").hidden = v === "title";
+  $("hud").hidden = cover;
   $("hits").textContent = S.hits;
   $("lives").innerHTML = [0, 1, 2].map(i => `<i class="${i < S.lives ? "" : "lost"}"></i>`).join("");
   $("lives").setAttribute("aria-label", `Vidas: ${S.lives}`);
   const good = S.picked != null && S.round?.opts[S.picked].k === "ok";
   $("screen").className = document.body.className = v === "facts" ? (good ? "ok" : "bad") : "";
-  const id = v === "title" ? FACE[gen] : S.round.id;
-  draw(art, byId[id] ? id : mons[0].id, hidden || v === "title");
-  art.setAttribute("aria-label", hidden || v === "title" ? "Silueta de un Pokémon" : byId[id].name);
+  const id = cover ? FACE[gen] : S.round.id;
+  draw(art, byId[id] ? id : mons[0].id, hidden);
+  art.setAttribute("aria-label", hidden ? "Silueta de un Pokémon" : byId[id].name);
   art.classList.toggle("pop", v === "facts");
   panel.querySelectorAll("canvas[data-id]").forEach(c => draw(c, +c.dataset.id));
   if ($("top")) board($("top"));
@@ -211,6 +220,7 @@ document.querySelector("main").onclick = e => {
   if (b.dataset.i) answer(+b.dataset.i);
   else if (b.dataset.s) spin(+b.dataset.s, +b.dataset.d);
   else if (b.id === "save") save();
+  else if (b.id === "privacy") { S.view = "privacy"; render(); }
   else if (b.id === "home") { S.view = "title"; render(); }
   else if (b.id === "go") S.view === "facts" ? go() : start();
 };

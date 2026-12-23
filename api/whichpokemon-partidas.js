@@ -2,6 +2,7 @@
 // POST anota el inicio de una partida o una respuesta; GET devuelve un resumen sin datos de jugadores.
 import { createHash } from 'node:crypto';
 import { neon } from '@neondatabase/serverless';
+import { visit } from './_visita.js';
 
 const POSTS_PER_MINUTE = 120;
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -27,6 +28,14 @@ const setup = () => ready ??= sql.transaction([
     resultado text NOT NULL CHECK (resultado IN ('acierto', 'otro', 'inventado')),
     momento timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (game_id, ronda))`,
+  // Desde dónde y con qué se juega. No sale en el resumen público y se borra a los 25 meses.
+  sql`CREATE TABLE IF NOT EXISTS whichpokemon_visitas (
+    game_id uuid PRIMARY KEY REFERENCES whichpokemon_games(id) ON DELETE CASCADE,
+    pais text, region text, ciudad text, zona_horaria text,
+    navegador text NOT NULL, navegador_version smallint, sistema text NOT NULL, dispositivo text NOT NULL,
+    idioma text, pantalla text, origen text, utm_source text, utm_medium text, utm_campaign text)`,
+  sql`DELETE FROM whichpokemon_visitas v USING whichpokemon_games g
+    WHERE g.id = v.game_id AND g.inicio < now() - interval '25 months'`,
   sql`CREATE TABLE IF NOT EXISTS post_limits (
     who text NOT NULL, minute timestamptz NOT NULL, n integer NOT NULL, PRIMARY KEY (who, minute))`,
   // Vistas para consultar en Neon. Tres fallos acaban la partida; las demás quedaron a medias o siguen en juego.
@@ -41,6 +50,11 @@ const setup = () => ready ??= sql.transaction([
       count(*) FILTER (WHERE a.resultado = 'acierto')::int AS aciertos,
       round(100.0 * count(*) FILTER (WHERE a.resultado = 'acierto') / count(*))::int AS porcentaje, g.prueba
     FROM whichpokemon_answers a JOIN whichpokemon_games g ON g.id = a.game_id GROUP BY a.pokemon_id, g.prueba`,
+  sql`CREATE OR REPLACE VIEW whichpokemon_jugadores AS
+    SELECT p.id, p.inicio, p.ultima_respuesta - p.inicio AS duracion, p.generacion, p.aciertos, p.terminada,
+      v.pais, v.region, v.ciudad, v.zona_horaria, v.dispositivo, v.sistema, v.navegador, v.navegador_version,
+      v.idioma, v.pantalla, coalesce(v.origen, 'directo') AS origen, v.utm_source, v.utm_medium, v.utm_campaign, p.prueba
+    FROM whichpokemon_partidas p JOIN whichpokemon_visitas v ON v.game_id = p.id`,
 ]).catch(e => { ready = undefined; throw e; });
 
 function problem(b) {
@@ -48,6 +62,7 @@ function problem(b) {
   if (typeof b.id !== 'string' || !UUID.test(b.id)) return 'id no válido';
   if (!Number.isInteger(b.generacion) || b.generacion < 0 || b.generacion > 9) return 'generacion: de 0 a 9';
   if (typeof b.version !== 'string' || !/^\d{1,3}\.\d{1,3}$/.test(b.version)) return 'version no válida';
+  if (b.visita !== undefined && (!b.visita || typeof b.visita !== 'object')) return 'visita no válida';
   const r = b.respuesta;
   if (r === undefined) return;
   if (!r || typeof r !== 'object') return 'respuesta no válida';
@@ -104,6 +119,15 @@ export default async function handler(req, res) {
     const steps = [sql`
       INSERT INTO whichpokemon_games (id, generacion, version, prueba)
       VALUES (${b.id}, ${b.generacion}, ${b.version}, ${b.prueba === true}) ON CONFLICT (id) DO NOTHING`];
+    if (b.visita) {
+      const v = visit(req.headers, b.visita);
+      steps.push(sql`
+        INSERT INTO whichpokemon_visitas (game_id, pais, region, ciudad, zona_horaria, navegador, navegador_version, sistema, dispositivo,
+          idioma, pantalla, origen, utm_source, utm_medium, utm_campaign)
+        VALUES (${b.id}, ${v.pais}, ${v.region}, ${v.ciudad}, ${v.zona_horaria}, ${v.navegador}, ${v.version}, ${v.sistema}, ${v.dispositivo},
+          ${v.idioma}, ${v.pantalla}, ${v.origen}, ${v.utm_source}, ${v.utm_medium}, ${v.utm_campaign})
+        ON CONFLICT DO NOTHING`);
+    }
     const r = b.respuesta;
     if (r) steps.push(sql`
       INSERT INTO whichpokemon_answers (game_id, ronda, pokemon_id, pokemon, elegido, resultado)

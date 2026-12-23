@@ -16,6 +16,7 @@ Se elige una generación, de la 1 a la 9, o todas. En cada ronda hay cuatro nomb
 | `scraper/scrape.py` | Descarga todo de pokemondb.net |
 | `api/whichpokemon.js` | Servicio de puntuaciones, sobre Postgres (Neon) |
 | `api/whichpokemon-partidas.js` | Registro de todas las partidas, en la misma base de datos |
+| `api/_visita.js` | Deduce ubicación, navegador y dispositivo de cada partida |
 | `deploy.py` | Publica en Vercel |
 
 ## Probarlo en local
@@ -58,11 +59,25 @@ Con `"prueba": true` el registro no aparece en la tabla del juego; se ve en `GET
 
 ## Registro de partidas
 
-Cada partida se anota al empezar y con cada respuesta, se guarde o no la puntuación. No se guarda nada que identifique al jugador.
+Cada partida se anota al empezar y con cada respuesta, se guarde o no la puntuación.
 
 - `whichpokemon_games`: inicio, generación y versión. Su `id` es el mismo que en `whichpokemon_scores` si se guardó la puntuación.
 - `whichpokemon_answers`: ronda, Pokémon, nombre elegido y resultado (`acierto`, `otro` si eligió el otro real, o `inventado`).
 - `whichpokemon_partidas` y `whichpokemon_dificultad`: vistas con los totales por partida y por Pokémon.
+- `whichpokemon_visitas`: desde dónde y con qué se juega cada partida. La vista `whichpokemon_jugadores` lo une con el resultado.
+
+### Datos de los jugadores
+
+- Ubicación aproximada (país, región, ciudad y zona horaria) según las cabeceras de Vercel. No se guardan ni la IP ni las coordenadas.
+- Navegador y su versión, sistema, tipo de dispositivo, idioma y tamaño de pantalla.
+- Origen: el dominio desde el que llega, y `utm_source`, `utm_medium` y `utm_campaign` si van en la dirección.
+
+No se usan cookies ni ningún identificador, y no se sabe si un jugador vuelve. El navegador solo recuerda el sonido y la generación elegida. El aviso está en "Privacidad", en la portada. Los datos se borran a los 25 meses y no salen en el resumen público. Se consultan en Neon:
+
+```sql
+SELECT pais, ciudad, dispositivo, count(*) AS partidas
+FROM whichpokemon_jugadores WHERE NOT prueba GROUP BY 1, 2, 3 ORDER BY partidas DESC;
+```
 
 `GET /api/whichpokemon-partidas` devuelve un resumen. Para probar sin ensuciar los datos, abre el juego con `?prueba`; el resumen de esas partidas está en `?prueba=1`.
 
