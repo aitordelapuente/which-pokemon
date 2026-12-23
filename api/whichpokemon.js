@@ -17,13 +17,15 @@ const setup = () => ready ??= sql.transaction([
     "timestamp" timestamptz NOT NULL DEFAULT now(),
     nombre text NOT NULL DEFAULT '' CHECK (nombre ~ '^[A-ZÑ ]{0,3}$'),
     prueba boolean NOT NULL DEFAULT false)`,
+  // Generación jugada, de 1 a 9; 0 son todas.
+  sql`ALTER TABLE whichpokemon_scores ADD COLUMN IF NOT EXISTS generacion smallint NOT NULL DEFAULT 0 CHECK (generacion BETWEEN 0 AND 9)`,
   sql`CREATE INDEX IF NOT EXISTS whichpokemon_top ON whichpokemon_scores (prueba, aciertos DESC, "timestamp")`,
   sql`CREATE TABLE IF NOT EXISTS post_limits (
     who text NOT NULL, minute timestamptz NOT NULL, n integer NOT NULL, PRIMARY KEY (who, minute))`,
 ]).catch(e => { ready = undefined; throw e; });
 
 const top = async prueba => (await sql`
-  SELECT id, aciertos, "timestamp", nombre FROM whichpokemon_scores
+  SELECT id, aciertos, "timestamp", nombre, generacion FROM whichpokemon_scores
   WHERE prueba = ${prueba} ORDER BY aciertos DESC, "timestamp" LIMIT 10`)
   .map(r => ({ ...r, timestamp: new Date(r.timestamp).toISOString() }));
 
@@ -32,6 +34,7 @@ function problem(b) {
   if (typeof b.id !== 'string' || !UUID.test(b.id)) return 'id no válido';
   if (!Number.isInteger(b.aciertos) || b.aciertos < 0 || b.aciertos > 100000) return 'aciertos no válido';
   if (typeof b.nombre !== 'string' || !/^[A-ZÑ ]{0,3}$/.test(b.nombre)) return 'nombre: hasta 3 letras, o vacío';
+  if (b.generacion !== undefined && (!Number.isInteger(b.generacion) || b.generacion < 0 || b.generacion > 9)) return 'generacion: de 0 a 9';
 }
 
 // Se guarda un resumen irreversible de la conexión, nunca la IP, y solo durante una hora.
@@ -64,8 +67,8 @@ export default async function handler(req, res) {
     const prueba = b.prueba === true;
     // Repetir el envío de una misma partida no la duplica.
     const added = await sql`
-      INSERT INTO whichpokemon_scores (id, aciertos, nombre, prueba)
-      VALUES (${b.id}, ${b.aciertos}, ${b.nombre.trim()}, ${prueba})
+      INSERT INTO whichpokemon_scores (id, aciertos, nombre, generacion, prueba)
+      VALUES (${b.id}, ${b.aciertos}, ${b.nombre.trim()}, ${b.generacion ?? 0}, ${prueba})
       ON CONFLICT (id) DO NOTHING RETURNING id`;
     return res.status(added.length ? 201 : 200).json({ scores: await top(prueba) });
   } catch (e) {

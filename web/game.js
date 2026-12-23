@@ -7,6 +7,14 @@ const STATS = ["PS", "Ataque", "Defensa", "At. especial", "Def. especial", "Velo
 const type = t => TYPES[t] ?? [t, "#666"];
 const panel = $("panel"), num = n => n.toLocaleString("es-ES");
 
+// Generaciones de la Pokédex nacional; 0 son todas. FACE es la silueta de la portada.
+const REGIONS = ["", "Kanto", "Johto", "Hoenn", "Sinnoh", "Teselia", "Kalos", "Alola", "Galar", "Paldea"];
+const FACE = [25, 25, 155, 384, 448, 571, 658, 778, 887, 1007];
+let gen = 0;
+try { gen = +localStorage.getItem("wp-gen") || 0; } catch {}
+if (!REGIONS[gen]) gen = 0;
+const pool = () => gen ? mons.filter(m => m.gen === gen) : mons;
+
 let mons, byId, fake, next = null, saving = false;
 // Todo el estado de la partida: cada pantalla se dibuja a partir de aquí.
 let S = { view: "title", hits: 0, lives: LIVES, seen: [], round: null, picked: null, ini: [0, 0, 0], slot: 0, entry: null, saved: null };
@@ -67,7 +75,7 @@ async function api(body) {
 }
 const remote = location.hostname.endsWith("mcbridge.pro");
 const local = () => { try { return JSON.parse(localStorage.getItem("wp-scores")) || []; } catch { return []; } };
-const store = remote ? { top: () => api(), add: s => api({ id: s.id, aciertos: s.aciertos, nombre: s.nombre }) } : {
+const store = remote ? { top: () => api(), add: s => api({ id: s.id, aciertos: s.aciertos, nombre: s.nombre, generacion: s.generacion }) } : {
   top: async () => local(),
   add: async s => localStorage.setItem("wp-scores", JSON.stringify([...local().filter(x => x.id !== s.id), s]))
 };
@@ -78,7 +86,7 @@ async function board(box) {
     const all = await store.top();
     if (!box.isConnected) return;
     all.sort((a, b) => b.aciertos - a.aciertos || new Date(a.timestamp) - new Date(b.timestamp));
-    box.innerHTML = all.slice(0, 10).map((s, i) => `<li class="${s.id === S.saved ? "mine" : ""}"><span class="rank">${i + 1}</span><span class="rank">${esc(s.nombre || "---")}</span><small>${esc(new Date(s.timestamp).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" }))}</small><span class="rank">${esc(s.aciertos)}</span></li>`).join("") || `<li class="none">Aún no hay puntuaciones. La primera puede ser tuya.</li>`;
+    box.innerHTML = all.slice(0, 10).map((s, i) => `<li class="${s.id === S.saved ? "mine" : ""}"><span class="rank">${i + 1}</span><span class="rank">${esc(s.nombre || "---")}</span><small>${esc(new Date(s.timestamp).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" }))}, ${s.generacion ? "gen. " + esc(s.generacion) : "todas"}</small><span class="rank">${esc(s.aciertos)}</span></li>`).join("") || `<li class="none">Aún no hay puntuaciones. La primera puede ser tuya.</li>`;
     if (!remote) box.insertAdjacentHTML("beforeend", `<li class="none"><small>Se guardan solo en este navegador.</small></li>`);
   } catch { if (box.isConnected) box.innerHTML = `<li class="none">No se han podido leer las puntuaciones.</li>`; }
 }
@@ -86,9 +94,10 @@ async function board(box) {
 /* ---------- partida ---------- */
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 function makeRound() {
-  if (S.seen.length >= mons.length) S.seen = [];
-  const seen = new Set(S.seen), m = pick(mons.filter(p => !seen.has(p.id)));
-  const others = mons.filter(p => p.id !== m.id && p.name !== m.name), kin = others.filter(p => p.types[0] === m.types[0]);
+  const all = pool();
+  if (S.seen.length >= all.length) S.seen = [];
+  const seen = new Set(S.seen), m = pick(all.filter(p => !seen.has(p.id)));
+  const others = all.filter(p => p.id !== m.id && p.name !== m.name), kin = others.filter(p => p.types[0] === m.types[0]);
   const decoy = pick(kin.length && Math.random() < .6 ? kin : others);
   const words = n => n.includes(" "), a = fake(words(m.name), []), b = fake(words(decoy.name), [a]);
   sheet(Math.floor(m.at / PER)).catch(() => {});
@@ -120,7 +129,7 @@ async function save() {
   if (saving) return;
   saving = true; $("save").disabled = true; $("save").textContent = "Guardando…";
   // El id se fija una vez, para que un reintento no duplique la puntuación.
-  S.entry = { id: S.entry?.id ?? crypto.randomUUID(), aciertos: S.hits, timestamp: S.entry?.timestamp ?? new Date().toISOString(), nombre: S.ini.map(i => ABC[i]).join("").trim() };
+  S.entry = { id: S.entry?.id ?? crypto.randomUUID(), aciertos: S.hits, timestamp: S.entry?.timestamp ?? new Date().toISOString(), generacion: gen, nombre: S.ini.map(i => ABC[i]).join("").trim() };
   try { await store.add(S.entry); S.saved = S.entry.id; S.view = "scores"; render(); beep([[784, .1], [988, .1], [1175, .25]]); }
   catch { $("save").disabled = false; $("save").textContent = "Reintentar"; $("err").textContent = "No se ha podido guardar. Prueba otra vez."; }
   finally { saving = false; }
@@ -145,14 +154,20 @@ function facts(m) {
   ${m.moves.length ? `<div><h3>Ataques más fuertes</h3><div class="atk">${m.moves.map(([n, t, , p]) => `<div style="--c:${type(t)[1]}"><span title="${esc(type(t)[0])}"></span>${esc(n)}<b>${p || "–"}</b></div>`).join("")}</div></div>` : ""}`;
 }
 const VIEWS = {
-  title: () => `<h2>Adivina el Pokémon por su silueta</h2><p class="lead">De los cuatro nombres, dos son reales y dos inventados. Solo uno es el correcto. Tienes 3 vidas.</p><button class="start" id="go">Empezar</button><ol class="scores" id="top"></ol>`,
+  title: () => `<h2>Adivina el Pokémon por su silueta</h2><p class="lead">De los cuatro nombres, dos son reales y dos inventados. Solo uno es el correcto. Tienes 3 vidas.</p><fieldset class="gens"><legend>Generación</legend>${REGIONS.map((r, i) => `<label><input type="radio" name="gen" id="gen-${i}" value="${i}"${i === gen ? " checked" : ""}><span>${i || "Todas"}</span></label>`).join("")}<p id="region"></p></fieldset><button class="start" id="go">Empezar</button><ol class="scores" id="top"></ol>`,
   play: () => `<h2>¿Qué Pokémon es?</h2>${S.round.opts.map((o, i) => `<button class="opt" data-i="${i}"><span class="key">${i + 1}</span>${esc(o.n)}</button>`).join("")}`,
   facts: () => {
     const o = S.round.opts, p = o[S.picked], ok = p.k === "ok", list = k => o.filter(x => x.k === k).map(x => esc(x.n));
     return `${S.lives ? `<button class="start" id="go">Siguiente</button>` : ""}<div class="card"><p class="verdict ${ok ? "ok" : "bad"}">${ok ? "¡Acierto!" : `Fallo. ${esc(p.n)} ${p.k === "fake" ? "no existe" : "es otro Pokémon"}.`}</p>${facts(byId[S.round.id])}<p>Inventados: ${list("fake").join(" y ")}. El otro real: ${list("real")}.</p></div>`;
   },
   over: () => `<h2>Fin de la partida</h2><p class="lead">${S.hits === 1 ? "1 acierto" : S.hits + " aciertos"}. Pon tus tres letras, o déjalas vacías.</p><div class="ini">${[0, 1, 2].map(i => `<div><button data-s="${i}" data-d="1" aria-label="Letra ${i + 1}: siguiente">▲</button><b></b><button data-s="${i}" data-d="-1" aria-label="Letra ${i + 1}: anterior">▼</button></div>`).join("")}</div><button class="start" id="save">Guardar</button><p class="note" id="err" role="alert"></p>`,
-  scores: () => `<h2>Mejores puntuaciones</h2><ol class="scores" id="top"></ol><button class="start" id="go">Jugar otra vez</button>`
+  scores: () => `<h2>Mejores puntuaciones</h2><button class="start" id="go">Jugar otra vez</button><button class="alt" id="home">Cambiar de generación</button><ol class="scores" id="top"></ol>`
+};
+function region() { const n = pool().length; $("region").textContent = `${gen ? `${REGIONS[gen]}, ` : ""}${num(n)} Pokémon`; }
+panel.onchange = e => {
+  if (e.target.name !== "gen") return;
+  gen = +e.target.value; region(); draw($("art"), FACE[gen], true);
+  try { localStorage.setItem("wp-gen", gen); } catch {}
 };
 function render() {
   const v = S.view, art = $("art"), hidden = v === "play";
@@ -165,13 +180,14 @@ function render() {
   $("lives").setAttribute("aria-label", `Vidas: ${S.lives}`);
   const good = S.picked != null && S.round?.opts[S.picked].k === "ok";
   $("screen").className = document.body.className = v === "facts" ? (good ? "ok" : "bad") : "";
-  const id = v === "title" ? 25 : S.round.id;
+  const id = v === "title" ? FACE[gen] : S.round.id;
   draw(art, byId[id] ? id : mons[0].id, hidden || v === "title");
   art.setAttribute("aria-label", hidden || v === "title" ? "Silueta de un Pokémon" : byId[id].name);
   art.classList.toggle("pop", v === "facts");
   panel.querySelectorAll("canvas[data-id]").forEach(c => draw(c, +c.dataset.id));
   if ($("top")) board($("top"));
   if (v === "over") letters();
+  if (v === "title") region();
   scrollTo(0, 0);
 }
 document.querySelector("main").onclick = e => {
@@ -179,6 +195,7 @@ document.querySelector("main").onclick = e => {
   if (b.dataset.i) answer(+b.dataset.i);
   else if (b.dataset.s) spin(+b.dataset.s, +b.dataset.d);
   else if (b.id === "save") save();
+  else if (b.id === "home") { S.view = "title"; render(); }
   else if (b.id === "go") S.view === "facts" ? go() : start();
 };
 addEventListener("keydown", e => {

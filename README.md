@@ -2,7 +2,7 @@
 
 Juego arcade de adivinar Pokémon por su silueta: https://play.mcbridge.pro/whichpokemon
 
-En cada ronda hay cuatro nombres en orden aleatorio: el correcto, otro Pokémon real y dos inventados. Al responder se ve la ficha del Pokémon. Se empieza con 3 vidas y, al perderlas, se firma con hasta 3 letras o se deja vacío.
+Se elige una generación, de la 1 a la 9, o todas. En cada ronda hay cuatro nombres en orden aleatorio: el correcto, otro Pokémon real y dos inventados. Al responder se ve la ficha del Pokémon. Se empieza con 3 vidas y, al perderlas, se firma con hasta 3 letras o se deja vacío.
 
 ## Carpetas
 
@@ -10,7 +10,7 @@ En cada ronda hay cuatro nombres en orden aleatorio: el correcto, otro Pokémon 
 | --- | --- |
 | `web/` | El juego, sin compilar: `index.html`, `style.css`, `names.js` (inventa los nombres), `music.js` (música de fondo original; volumen y ritmo en `MUSIC`) y `game.js` |
 | `web/data/` | Datos e imágenes que usa el juego, generados por el scraping |
-| `pokemon.sqlite` | La misma base de datos en SQLite: tablas `pokemon`, `evolution` y `move` |
+| `pokemon.sqlite` | La base de datos completa en SQLite (ver abajo) |
 | `scraper/scrape.py` | Descarga todo de pokemondb.net |
 | `api/whichpokemon.js` | Servicio de puntuaciones, sobre Postgres (Neon) |
 | `deploy.py` | Publica en Vercel |
@@ -22,6 +22,20 @@ python -m http.server -d web
 ```
 
 En local las puntuaciones se guardan en el navegador.
+
+## Base de datos
+
+- `pokemon`, `evolution`, `move`: los 1.025 de la Pokédex nacional. `pokemon.gen` es la generación, y es lo que usa el juego.
+- `form`: megaevoluciones, formas regionales y demás variantes, con sus tipos, tamaño y estadísticas. Están guardadas, pero no salen en el juego.
+- `pokedex`: las 25 clasificaciones del menú lateral de pokemondb.net/pokedex, con su grupo y su orden.
+- `pokedex_entry`: qué Pokémon hay en cada una, con su número en ella, su apartado (generación, isla, expansión...) y su forma.
+
+Por ejemplo, los Pokémon de Rojo, Azul y Amarillo:
+
+```sql
+SELECT e.number, p.name FROM pokedex_entry e JOIN pokemon p ON p.id = e.pokemon_id
+WHERE e.pokedex_id = 'game/red-blue-yellow' ORDER BY e.position;
+```
 
 ## Regenerar los datos
 
@@ -35,7 +49,7 @@ Tarda unos 40 minutos porque el `robots.txt` de pokemondb.net pide 2 segundos en
 ## Puntuaciones
 
 - `GET /api/whichpokemon` devuelve las 10 mejores.
-- `POST /api/whichpokemon` guarda `id` (UUID de la partida), `aciertos` y `nombre`. El `timestamp` lo pone el servidor.
+- `POST /api/whichpokemon` guarda `id` (UUID de la partida), `aciertos`, `nombre` y `generacion` (0 son todas). El `timestamp` lo pone el servidor.
 
 Con `"prueba": true` el registro no aparece en la tabla del juego; se ve en `GET /api/whichpokemon?prueba=1`.
 
