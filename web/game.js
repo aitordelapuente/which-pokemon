@@ -177,16 +177,17 @@ function facts(m) {
   <div><h3>Evolución</h3><div class="evo">${evo.map(([from, id, c], i) => byId[id] ? `<div class="${id === m.id ? "me" : ""}"><canvas width="92" height="92" data-id="${id}"></canvas><span>${esc(byId[id].name)}<small>${i ? cond(c) + (from !== evo[i - 1][1] && byId[from] && from !== evo[0][1] ? ` (desde ${esc(byId[from].name)})` : "") : "Forma inicial"}</small></span></div>` : "").join("") || "No evoluciona."}</div></div>
   ${m.moves.length ? `<div><h3>Ataques más fuertes</h3><div class="atk">${m.moves.map(([n, t, , p]) => `<div style="--c:${type(t)[1]}"><span title="${esc(type(t)[0])}"></span>${esc(n)}<b>${p || "–"}</b></div>`).join("")}</div></div>` : ""}`;
 }
+const BACK = `<a class="back" href="/">Volver a Play</a>`; // la portada de play.mcbridge.pro
 const VIEWS = {
-  title: () => `<h2>Adivina el Pokémon por su silueta</h2><p class="lead">De los cuatro nombres, dos son reales y dos inventados. Solo uno es el correcto. Tienes 3 vidas.</p><fieldset class="gens"><legend>Generación</legend>${REGIONS.map((r, i) => `<label><input type="radio" name="gen" id="gen-${i}" value="${i}"${i === gen ? " checked" : ""}><span>${i || "Todas"}</span></label>`).join("")}<p id="region"></p></fieldset><button class="start" id="go">Empezar</button><h2 class="sub">Mejores puntuaciones</h2><ol class="scores" id="top"></ol><p class="note">Al jugar se guardan estadísticas de uso, sin identificarte. <button class="alt" id="privacy">Privacidad</button></p>`,
+  title: () => `<h2>Adivina el Pokémon por su silueta</h2><p class="lead">De los cuatro nombres, dos son reales y dos inventados. Solo uno es el correcto. Tienes 3 vidas.</p><fieldset class="gens"><legend>Generación</legend>${REGIONS.map((r, i) => `<label><input type="radio" name="gen" id="gen-${i}" value="${i}"${i === gen ? " checked" : ""}><span>${i || "Todas"}</span></label>`).join("")}<p id="region"></p></fieldset><button class="start" id="go">Empezar</button>${BACK}<h2 class="sub">Mejores puntuaciones</h2><ol class="scores" id="top"></ol><p class="note">Al jugar se guardan estadísticas de uso, sin identificarte. <button class="alt" id="privacy">Privacidad</button></p>`,
   privacy: () => `<h2>Privacidad</h2><div class="card"><p>Con cada partida se guardan tus respuestas y, para saber cómo se usa el juego, estos datos:</p><ul><li>País, región y ciudad aproximados, según tu conexión. No usamos el GPS.</li><li>Navegador, sistema, tipo de dispositivo, tamaño de pantalla e idioma.</li><li>La web desde la que llegas.</li></ul><p>No usamos cookies, no guardamos tu dirección IP y no sabemos si ya habías jugado. Estos datos se borran a los 25 meses. Si firmas, tus tres letras salen en la tabla de puntuaciones.</p></div><button class="start" id="home">Volver</button>`,
   play: () => `<h2>¿Qué Pokémon es?</h2>${S.round.opts.map((o, i) => `<button class="opt" data-i="${i}"><span class="key">${i + 1}</span>${esc(o.n)}</button>`).join("")}`,
   facts: () => {
     const o = S.round.opts, p = o[S.picked], ok = p.k === "ok";
     return `<div class="result"><p class="verdict ${ok ? "ok" : "bad"}"><b>${ok ? "¡Acierto!" : "¡Fallo!"}</b>${ok ? "" : `${esc(p.n)} ${p.k === "fake" ? "no existe" : "es otro Pokémon"}`}</p>${S.lives ? `<button class="start" id="go" aria-label="Siguiente" title="Siguiente (espacio)"><svg viewBox="0 0 11 9" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><path d="M0 3h6V0h1v1h1v1h1v1h1v1h1v1h-1v1H9v1H8v1H7v1H6V6H0z"/></svg></button>` : ""}</div><div class="card">${facts(byId[S.round.id])}</div>`;
   },
-  over: () => `<h2>Fin de la partida</h2><p class="lead">${S.hits === 1 ? "1 acierto" : S.hits + " aciertos"}. Pon tus tres letras, o déjalas vacías.</p><div class="ini">${[0, 1, 2].map(i => `<div><button data-s="${i}" data-d="1" aria-label="Letra ${i + 1}: siguiente">▲</button><b></b><button data-s="${i}" data-d="-1" aria-label="Letra ${i + 1}: anterior">▼</button></div>`).join("")}</div><button class="start" id="save">Guardar</button><p class="note" id="err" role="alert"></p>`,
-  scores: () => `<h2>Mejores puntuaciones</h2><button class="start" id="go">Jugar otra vez</button><button class="alt" id="home">Cambiar de generación</button><ol class="scores" id="top"></ol>`
+  over: () => `<h2>Fin de la partida</h2><p class="lead">${S.hits === 1 ? "1 acierto" : S.hits + " aciertos"}. Pon tus tres letras, o déjalas vacías.</p><div class="ini">${[0, 1, 2].map(i => `<div><button data-s="${i}" data-d="1" aria-label="Letra ${i + 1}: siguiente">▲</button><b></b><button data-s="${i}" data-d="-1" aria-label="Letra ${i + 1}: anterior">▼</button></div>`).join("")}</div><button class="start" id="save">Guardar</button><p class="note" id="err" role="alert"></p>${BACK}`,
+  scores: () => `<h2>Mejores puntuaciones</h2><button class="start" id="go">Jugar otra vez</button><button class="alt" id="home">Cambiar de generación</button>${BACK}<ol class="scores" id="top"></ol>`
 };
 function region() { const n = pool().length; $("region").textContent = `${gen ? `${REGIONS[gen]}, ` : ""}${num(n)} Pokémon`; }
 panel.onchange = e => {
@@ -226,7 +227,7 @@ document.querySelector("main").onclick = e => {
 };
 addEventListener("keydown", e => {
   if (!mons || e.ctrlKey || e.metaKey || e.altKey) return;
-  const k = e.key, onButton = e.target.closest?.("button");
+  const k = e.key, onButton = e.target.closest?.("button,a");
   if (k.toLowerCase() === "m" && S.view !== "over" && !e.repeat) return toggleMute(); // al firmar, la M es una letra
   if (S.view === "play" && /^[1-4]$/.test(k)) return answer(k - 1);
   if (S.view === "over") {

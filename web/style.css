@@ -47,6 +47,9 @@ h2{margin:0;font-size:clamp(17px,2.3vw,24px);line-height:1.4}
 .gens input:checked+span{background:var(--sun);box-shadow:0 0 0 3px var(--ink)}
 .gens input:focus-visible+span{outline:4px solid var(--ink);outline-offset:4px}
 .gens p{grid-column:1/-1;margin:0}
+.back{display:grid;place-items:center;min-height:48px;padding:8px 16px;color:var(--ink);font-weight:700;text-decoration:none;background:var(--paper);border:3px solid var(--ink);border-radius:14px;box-shadow:0 4px 0 var(--ink)}
+.back:hover{background:#ffe99a}.back:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+#err:empty{display:none}
 .alt{background:none;border:0;font-weight:500;text-decoration:underline}
 .card{background:var(--paper);border:4px solid var(--ink);border-radius:18px;padding:16px 18px;display:grid;gap:12px}
 .card h2{color:var(--ink)}.card p{margin:0}
