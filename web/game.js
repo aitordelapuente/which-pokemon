@@ -154,7 +154,7 @@ function facts(m) {
   ${m.moves.length ? `<div><h3>Ataques más fuertes</h3><div class="atk">${m.moves.map(([n, t, , p]) => `<div style="--c:${type(t)[1]}"><span title="${esc(type(t)[0])}"></span>${esc(n)}<b>${p || "–"}</b></div>`).join("")}</div></div>` : ""}`;
 }
 const VIEWS = {
-  title: () => `<h2>Adivina el Pokémon por su silueta</h2><p class="lead">De los cuatro nombres, dos son reales y dos inventados. Solo uno es el correcto. Tienes 3 vidas.</p><fieldset class="gens"><legend>Generación</legend>${REGIONS.map((r, i) => `<label><input type="radio" name="gen" id="gen-${i}" value="${i}"${i === gen ? " checked" : ""}><span>${i || "Todas"}</span></label>`).join("")}<p id="region"></p></fieldset><button class="start" id="go">Empezar</button><ol class="scores" id="top"></ol>`,
+  title: () => `<h2>Adivina el Pokémon por su silueta</h2><p class="lead">De los cuatro nombres, dos son reales y dos inventados. Solo uno es el correcto. Tienes 3 vidas.</p><fieldset class="gens"><legend>Generación</legend>${REGIONS.map((r, i) => `<label><input type="radio" name="gen" id="gen-${i}" value="${i}"${i === gen ? " checked" : ""}><span>${i || "Todas"}</span></label>`).join("")}<p id="region"></p></fieldset><button class="start" id="go">Empezar</button><h2 class="sub">Mejores puntuaciones</h2><ol class="scores" id="top"></ol>`,
   play: () => `<h2>¿Qué Pokémon es?</h2>${S.round.opts.map((o, i) => `<button class="opt" data-i="${i}"><span class="key">${i + 1}</span>${esc(o.n)}</button>`).join("")}`,
   facts: () => {
     const o = S.round.opts, p = o[S.picked], ok = p.k === "ok";

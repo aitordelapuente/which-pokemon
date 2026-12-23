@@ -1,5 +1,7 @@
 # Which Pokémon
 
+Versión 1.0 (se muestra en la cabecera, en `web/index.html`)
+
 Juego arcade de adivinar Pokémon por su silueta: https://play.mcbridge.pro/whichpokemon
 
 Se elige una generación, de la 1 a la 9, o todas. En cada ronda hay cuatro nombres en orden aleatorio: el correcto, otro Pokémon real y dos inventados. Al responder se ve la ficha del Pokémon. Se empieza con 3 vidas y, al perderlas, se firma con hasta 3 letras o se deja vacío.
