@@ -62,7 +62,7 @@ def main():
 
     mine = {f"public/whichpokemon/{p.relative_to(ROOT / 'web').as_posix()}": p.read_bytes()
             for p in (ROOT / "web").rglob("*") if p.is_file()}
-    mine["api/whichpokemon.js"] = (ROOT / "api/whichpokemon.js").read_bytes()
+    mine |= {f"api/{p.name}": p.read_bytes() for p in (ROOT / "api").glob("*.js")}
     mine["public/img/whichpokemon.png"] = (ROOT / "portada.png").read_bytes()
     home = read("public/index.html").decode()
     if 'href="/whichpokemon"' not in home:

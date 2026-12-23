@@ -15,6 +15,7 @@ Se elige una generación, de la 1 a la 9, o todas. En cada ronda hay cuatro nomb
 | `pokemon.sqlite` | La base de datos completa en SQLite (ver abajo) |
 | `scraper/scrape.py` | Descarga todo de pokemondb.net |
 | `api/whichpokemon.js` | Servicio de puntuaciones, sobre Postgres (Neon) |
+| `api/whichpokemon-partidas.js` | Registro de todas las partidas, en la misma base de datos |
 | `deploy.py` | Publica en Vercel |
 
 ## Probarlo en local
@@ -54,6 +55,16 @@ Tarda unos 40 minutos porque el `robots.txt` de pokemondb.net pide 2 segundos en
 - `POST /api/whichpokemon` guarda `id` (UUID de la partida), `aciertos`, `nombre` y `generacion` (0 son todas). El `timestamp` lo pone el servidor.
 
 Con `"prueba": true` el registro no aparece en la tabla del juego; se ve en `GET /api/whichpokemon?prueba=1`.
+
+## Registro de partidas
+
+Cada partida se anota al empezar y con cada respuesta, se guarde o no la puntuación. No se guarda nada que identifique al jugador.
+
+- `whichpokemon_games`: inicio, generación y versión. Su `id` es el mismo que en `whichpokemon_scores` si se guardó la puntuación.
+- `whichpokemon_answers`: ronda, Pokémon, nombre elegido y resultado (`acierto`, `otro` si eligió el otro real, o `inventado`).
+- `whichpokemon_partidas` y `whichpokemon_dificultad`: vistas con los totales por partida y por Pokémon.
+
+`GET /api/whichpokemon-partidas` devuelve un resumen. Para probar sin ensuciar los datos, abre el juego con `?prueba`; el resumen de esas partidas está en `?prueba=1`.
 
 ## Publicar
 

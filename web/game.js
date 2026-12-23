@@ -68,14 +68,28 @@ showMute();
 const API = "/api/whichpokemon";
 async function api(body) {
   const q = body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : { cache: "no-store" };
-  const r = await fetch(API, { ...q, signal: AbortSignal.timeout(9000) });
+  const r = await fetch(API + (!body && TEST ? "?prueba=1" : ""), { ...q, signal: AbortSignal.timeout(9000) });
   if (!r.ok) throw Error(r.status);
   const d = await r.json(); if (!Array.isArray(d.scores)) throw Error("formato");
   return d.scores;
 }
 const remote = location.hostname.endsWith("mcbridge.pro");
+// Con ?prueba en la dirección, todo se guarda marcado como prueba y no cuenta.
+const TEST = new URLSearchParams(location.search).has("prueba");
+// Cada partida se registra desde que empieza y con cada respuesta. Si falla, el juego sigue igual.
+async function track(respuesta) {
+  if (!remote) return;
+  const body = JSON.stringify({ id: S.id, generacion: S.gen, version: $("version").textContent.slice(1), respuesta, prueba: TEST });
+  for (const wait of [1500, 6000, 0]) {
+    try {
+      const r = await fetch(API + "-partidas", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true });
+      if (r.ok || r.status === 400) return;
+    } catch {}
+    if (wait) await new Promise(ok => setTimeout(ok, wait));
+  }
+}
 const local = () => { try { return JSON.parse(localStorage.getItem("wp-scores")) || []; } catch { return []; } };
-const store = remote ? { top: () => api(), add: s => api({ id: s.id, aciertos: s.aciertos, nombre: s.nombre, generacion: s.generacion }) } : {
+const store = remote ? { top: () => api(), add: s => api({ id: s.id, aciertos: s.aciertos, nombre: s.nombre, generacion: s.generacion, prueba: TEST }) } : {
   top: async () => local(),
   add: async s => localStorage.setItem("wp-scores", JSON.stringify([...local().filter(x => x.id !== s.id), s]))
 };
@@ -103,12 +117,14 @@ function makeRound() {
   sheet(Math.floor(m.at / PER)).catch(() => {});
   return { id: m.id, opts: shuffle([{ n: m.name, k: "ok" }, { n: decoy.name, k: "real" }, { n: a, k: "fake" }, { n: b, k: "fake" }]) };
 }
-function start() { Object.assign(S, { view: "play", hits: 0, lives: LIVES, seen: [], ini: [0, 0, 0], slot: 0, entry: null, saved: null }); next = null; beep([[330, .1], [440, .1], [660, .2]]); playMusic(); deal(); }
+function start() { Object.assign(S, { id: crypto.randomUUID(), gen, n: 0, view: "play", hits: 0, lives: LIVES, seen: [], ini: [0, 0, 0], slot: 0, entry: null, saved: null }); next = null; beep([[330, .1], [440, .1], [660, .2]]); playMusic(); track(); deal(); }
 function deal() { S.round = next ?? makeRound(); next = null; S.picked = null; S.seen.push(S.round.id); S.view = "play"; render(); }
 function answer(i) {
   if (S.view !== "play" || !S.round.opts[i]) return;
   S.picked = i; S.view = "facts";
   if (S.round.opts[i].k === "ok") { S.hits++; beep([[523, .12], [659, .12], [784, .12], [1047, .4]], "square", .1); } else { S.lives--; beep([[196, .2], [156, .2], [117, .2], [78, .6]], "sawtooth", .16); }
+  const o = S.round.opts[i];
+  track({ ronda: ++S.n, pokemon_id: S.round.id, pokemon: byId[S.round.id].name, elegido: o.n, resultado: { ok: "acierto", real: "otro", fake: "inventado" }[o.k] });
   if (S.lives) next = makeRound();
   render();
 }
@@ -128,8 +144,8 @@ const go = () => { if (S.lives) deal(); else { S.view = "over"; render(); } };
 async function save() {
   if (saving) return;
   saving = true; $("save").disabled = true; $("save").textContent = "Guardando…";
-  // El id se fija una vez, para que un reintento no duplique la puntuación.
-  S.entry = { id: S.entry?.id ?? crypto.randomUUID(), aciertos: S.hits, timestamp: S.entry?.timestamp ?? new Date().toISOString(), generacion: gen, nombre: S.ini.map(i => ABC[i]).join("").trim() };
+  // El id es el de la partida, así que un reintento no duplica la puntuación.
+  S.entry = { id: S.id, aciertos: S.hits, timestamp: S.entry?.timestamp ?? new Date().toISOString(), generacion: S.gen, nombre: S.ini.map(i => ABC[i]).join("").trim() };
   try { await store.add(S.entry); S.saved = S.entry.id; S.view = "scores"; render(); beep([[784, .1], [988, .1], [1175, .25]]); }
   catch { $("save").disabled = false; $("save").textContent = "Reintentar"; $("err").textContent = "No se ha podido guardar. Prueba otra vez."; }
   finally { saving = false; }
