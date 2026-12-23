@@ -8,7 +8,7 @@ En cada ronda hay cuatro nombres en orden aleatorio: el correcto, otro Pokémon 
 
 | Ruta | Qué es |
 | --- | --- |
-| `web/` | El juego, sin compilar: `index.html`, `style.css`, `names.js` (inventa los nombres) y `game.js` |
+| `web/` | El juego, sin compilar: `index.html`, `style.css`, `names.js` (inventa los nombres), `music.js` (música de fondo original; volumen y ritmo en `MUSIC`) y `game.js` |
 | `web/data/` | Datos e imágenes que usa el juego, generados por el scraping |
 | `pokemon.sqlite` | La misma base de datos en SQLite: tablas `pokemon`, `evolution` y `move` |
 | `scraper/scrape.py` | Descarga todo de pokemondb.net |

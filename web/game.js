@@ -28,7 +28,7 @@ async function draw(cv, id, dark) {
 }
 
 /* ---------- sonido ---------- */
-let audio, muted = false;
+let audio, music, muted = false;
 try { muted = localStorage.getItem("wp-muted") === "1"; } catch {}
 function beep(notes, wave = "square", vol = .05) {
   if (muted) return;
@@ -41,11 +41,17 @@ function beep(notes, wave = "square", vol = .05) {
     });
   } catch {}
 }
+// La música arranca con la primera partida: el navegador no deja sonar nada antes de un clic.
+function playMusic() {
+  if (muted) return music?.stop();
+  try { audio ??= new AudioContext(); audio.resume(); (music ??= musicPlayer(audio)).start(); } catch {}
+}
+document.addEventListener("visibilitychange", () => { if (music) document.hidden ? music.stop() : playMusic(); });
 const showMute = () => {
   $("mute").setAttribute("aria-pressed", !muted);
   $("mute").innerHTML = `<svg viewBox="0 0 12 10" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><path d="M0 3h2V2h1V1h1V0h1v10H4V9H3V8H2V7H0z"/><path d="${muted ? "M7 3h1v1h1v1h1V4h1V3h1v1h-1v1h-1v1h1v1h1v1h-1V7h-1V6H9v1H8v1H7V7h1V6h1V5H8V4H7z" : "M7 3h1v4H7zM9 1h1v8H9z"}"/></svg>`;
 };
-const toggleMute = () => { muted = !muted; showMute(); try { localStorage.setItem("wp-muted", muted ? "1" : "0"); } catch {} };
+const toggleMute = () => { muted = !muted; showMute(); if (muted || S.view !== "title") playMusic(); try { localStorage.setItem("wp-muted", muted ? "1" : "0"); } catch {} };
 $("mute").onclick = toggleMute;
 showMute();
 
@@ -88,7 +94,7 @@ function makeRound() {
   sheet(Math.floor(m.at / PER)).catch(() => {});
   return { id: m.id, opts: shuffle([{ n: m.name, k: "ok" }, { n: decoy.name, k: "real" }, { n: a, k: "fake" }, { n: b, k: "fake" }]) };
 }
-function start() { Object.assign(S, { view: "play", hits: 0, lives: LIVES, seen: [], ini: [0, 0, 0], slot: 0, entry: null, saved: null }); next = null; beep([[330, .1], [440, .1], [660, .2]]); deal(); }
+function start() { Object.assign(S, { view: "play", hits: 0, lives: LIVES, seen: [], ini: [0, 0, 0], slot: 0, entry: null, saved: null }); next = null; beep([[330, .1], [440, .1], [660, .2]]); playMusic(); deal(); }
 function deal() { S.round = next ?? makeRound(); next = null; S.picked = null; S.seen.push(S.round.id); S.view = "play"; render(); }
 function answer(i) {
   if (S.view !== "play" || !S.round.opts[i]) return;
