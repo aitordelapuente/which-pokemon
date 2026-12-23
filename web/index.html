@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Which Pokémon</title>
+<meta name="claude:search" content="Arcade game in Spanish where the player guesses a Pokémon from its silhouette. Each round offers four names, two real and two made up, then reveals types, stats, evolution line and strongest attacks. Three lives, three-letter initials and a high-score table. Red cabinet with a blue sunburst screen; a who's-that-Pokémon quiz.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- En /whichpokemon (sin barra final) las rutas relativas necesitan esta base. -->
+<script>if(location.pathname==="/whichpokemon")document.write('<base href="/whichpokemon/">')</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Rubik:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<header>
+  <h1>Which Pokémon?</h1>
+  <p id="hud" hidden><span id="lives" role="img"></span><span>Aciertos <b id="hits">0</b></span></p>
+  <button id="mute" type="button" aria-pressed="false">Sonido: sí</button>
+</header>
+<main>
+  <section id="screen" aria-label="Pantalla"><div id="rays"></div><canvas id="art" width="640" height="640" role="img" aria-label="Silueta de un Pokémon"></canvas></section>
+  <section id="panel" aria-live="polite"><p id="load">Cargando Pokémon…</p></section>
+</main>
+<script src="names.js"></script>
+<script src="game.js"></script>
+</body></html>

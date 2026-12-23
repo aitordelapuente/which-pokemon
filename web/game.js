@@ -1,0 +1,194 @@
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
+const CELL = 320, COLS = 5, PER = 25, LIVES = 3, ABC = " ABCDEFGHIJKLMNÑOPQRSTUVWXYZ";
+const TYPES = {normal:["Normal","#77756a"],fire:["Fuego","#cf4a12"],water:["Agua","#2f6fd0"],electric:["Eléctrico","#927000"],grass:["Planta","#3b8130"],ice:["Hielo","#247f8c"],fighting:["Lucha","#b32a24"],poison:["Veneno","#8f3c96"],ground:["Tierra","#94692a"],flying:["Volador","#6464c4"],psychic:["Psíquico","#d02c62"],bug:["Bicho","#6b7a0e"],rock:["Roca","#857030"],ghost:["Fantasma","#5f4a86"],dragon:["Dragón","#5a30d8"],dark:["Siniestro","#54433a"],steel:["Acero","#62627c"],fairy:["Hada","#bd4b7c"]};
+const STATS = ["PS", "Ataque", "Defensa", "At. especial", "Def. especial", "Velocidad"];
+const type = t => TYPES[t] ?? [t, "#666"];
+const panel = $("panel"), num = n => n.toLocaleString("es-ES");
+
+let mons, byId, fake, next = null, saving = false;
+// Todo el estado de la partida: cada pantalla se dibuja a partir de aquí.
+let S = { view: "title", hits: 0, lives: LIVES, seen: [], round: null, picked: null, ini: [0, 0, 0], slot: 0, entry: null, saved: null };
+
+/* ---------- imágenes ---------- */
+const sheets = {};
+const sheet = n => sheets[n] ??= new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => { delete sheets[n]; no(Error("imagen")); }; i.src = `data/sheet-${n}.webp`; });
+async function draw(cv, id, dark) {
+  const at = byId[id].at, key = cv.dataset.key = id + (dark ? "s" : "c"), c = cv.getContext("2d");
+  c.clearRect(0, 0, cv.width, cv.height);
+  let img;
+  try { img = await sheet(Math.floor(at / PER)); }
+  catch { if (cv === $("art") && cv.dataset.key === key) { c.font = "28px Rubik,sans-serif"; c.textAlign = "center"; c.fillText("No se pudo cargar la imagen", cv.width / 2, cv.height / 2); } return; }
+  if (cv.dataset.key !== key) return;
+  c.globalCompositeOperation = "source-over";
+  c.clearRect(0, 0, cv.width, cv.height);
+  c.drawImage(img, at % COLS * CELL, Math.floor(at % PER / COLS) * CELL, CELL, CELL, 0, 0, cv.width, cv.height);
+  if (dark) { c.globalCompositeOperation = "source-in"; c.fillStyle = "#20131a"; c.fillRect(0, 0, cv.width, cv.height); c.globalCompositeOperation = "source-over"; }
+}
+
+/* ---------- sonido ---------- */
+let audio, muted = false;
+try { muted = localStorage.getItem("wp-muted") === "1"; } catch {}
+function beep(notes) {
+  if (muted) return;
+  try {
+    audio ??= new AudioContext(); audio.resume();
+    notes.forEach(([f, d], i) => {
+      const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * .09;
+      o.type = "square"; o.frequency.value = f; g.gain.setValueAtTime(.05, t); g.gain.exponentialRampToValueAtTime(.001, t + d);
+      o.connect(g).connect(audio.destination); o.start(t); o.stop(t + d);
+    });
+  } catch {}
+}
+const showMute = () => { $("mute").textContent = "Sonido: " + (muted ? "no" : "sí"); $("mute").setAttribute("aria-pressed", muted); };
+$("mute").onclick = () => { muted = !muted; showMute(); try { localStorage.setItem("wp-muted", muted ? "1" : "0"); } catch {} };
+showMute();
+
+/* ---------- puntuaciones: {id, aciertos, timestamp, nombre} ---------- */
+// Tabla compartida en /api/whichpokemon. Donde no existe ese servicio (en local), se guardan en el navegador.
+const API = "/api/whichpokemon";
+async function api(body) {
+  const q = body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : { cache: "no-store" };
+  const r = await fetch(API, { ...q, signal: AbortSignal.timeout(9000) });
+  if (!r.ok) throw Error(r.status);
+  const d = await r.json(); if (!Array.isArray(d.scores)) throw Error("formato");
+  return d.scores;
+}
+const remote = location.hostname.endsWith("mcbridge.pro");
+const local = () => { try { return JSON.parse(localStorage.getItem("wp-scores")) || []; } catch { return []; } };
+const store = remote ? { top: () => api(), add: s => api({ id: s.id, aciertos: s.aciertos, nombre: s.nombre }) } : {
+  top: async () => local(),
+  add: async s => localStorage.setItem("wp-scores", JSON.stringify([...local().filter(x => x.id !== s.id), s]))
+};
+
+async function board(box) {
+  box.innerHTML = `<li class="none">Cargando puntuaciones…</li>`;
+  try {
+    const all = await store.top();
+    if (!box.isConnected) return;
+    all.sort((a, b) => b.aciertos - a.aciertos || new Date(a.timestamp) - new Date(b.timestamp));
+    box.innerHTML = all.slice(0, 10).map((s, i) => `<li class="${s.id === S.saved ? "mine" : ""}"><span class="rank">${i + 1}</span><span class="rank">${esc(s.nombre || "---")}</span><small>${esc(new Date(s.timestamp).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" }))}</small><span class="rank">${esc(s.aciertos)}</span></li>`).join("") || `<li class="none">Aún no hay puntuaciones. La primera puede ser tuya.</li>`;
+    if (!remote) box.insertAdjacentHTML("beforeend", `<li class="none"><small>Se guardan solo en este navegador.</small></li>`);
+  } catch { if (box.isConnected) box.innerHTML = `<li class="none">No se han podido leer las puntuaciones.</li>`; }
+}
+
+/* ---------- partida ---------- */
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+function makeRound() {
+  if (S.seen.length >= mons.length) S.seen = [];
+  const seen = new Set(S.seen), m = pick(mons.filter(p => !seen.has(p.id)));
+  const others = mons.filter(p => p.id !== m.id && p.name !== m.name), kin = others.filter(p => p.types[0] === m.types[0]);
+  const decoy = pick(kin.length && Math.random() < .6 ? kin : others);
+  const words = n => n.includes(" "), a = fake(words(m.name), []), b = fake(words(decoy.name), [a]);
+  sheet(Math.floor(m.at / PER)).catch(() => {});
+  return { id: m.id, opts: shuffle([{ n: m.name, k: "ok" }, { n: decoy.name, k: "real" }, { n: a, k: "fake" }, { n: b, k: "fake" }]) };
+}
+function start() { Object.assign(S, { view: "play", hits: 0, lives: LIVES, seen: [], ini: [0, 0, 0], slot: 0, entry: null, saved: null }); next = null; beep([[330, .1], [440, .1], [660, .2]]); deal(); }
+function deal() { S.round = next ?? makeRound(); next = null; S.picked = null; S.seen.push(S.round.id); S.view = "play"; render(); }
+function answer(i) {
+  if (S.view !== "play" || !S.round.opts[i]) return;
+  S.picked = i; S.view = "facts";
+  if (S.round.opts[i].k === "ok") { S.hits++; beep([[523, .1], [659, .1], [784, .1], [1047, .25]]); } else { S.lives--; beep([[220, .2], [165, .2], [110, .4]]); }
+  if (S.lives) next = makeRound();
+  render();
+}
+const go = () => { if (S.lives) deal(); else { S.view = "over"; render(); } };
+async function save() {
+  if (saving) return;
+  saving = true; $("save").disabled = true; $("save").textContent = "Guardando…";
+  // El id se fija una vez, para que un reintento no duplique la puntuación.
+  S.entry = { id: S.entry?.id ?? crypto.randomUUID(), aciertos: S.hits, timestamp: S.entry?.timestamp ?? new Date().toISOString(), nombre: S.ini.map(i => ABC[i]).join("").trim() };
+  try { await store.add(S.entry); S.saved = S.entry.id; S.view = "scores"; render(); beep([[784, .1], [988, .1], [1175, .25]]); }
+  catch { $("save").disabled = false; $("save").textContent = "Reintentar"; $("err").textContent = "No se ha podido guardar. Prueba otra vez."; }
+  finally { saving = false; }
+}
+function spin(slot, d) { S.slot = slot; S.ini[slot] = (S.ini[slot] + d + ABC.length) % ABC.length; beep([[440, .05]]); letters(); }
+function letters() { panel.querySelectorAll(".ini>div").forEach((d, i) => { d.classList.toggle("on", i === S.slot); d.querySelector("b").textContent = ABC[S.ini[i]].trim() || "_"; }); }
+
+/* ---------- pantallas ---------- */
+// Condiciones de evolución: vienen en inglés; los nombres de ataques y objetos raros se dejan igual.
+const ES = [[/, (or level up near|in Gen \d).*$/i, ""], [/^after Fairy-type.*/i, "con amistad alta y un ataque de tipo Hada"], [/, in Legends: Arceus$/i, " (Leyendas: Arceus)"], [/ in Legends: Arceus/i, " en Leyendas: Arceus"],
+  [/or level up with max Beauty/i, "o con belleza máxima"], [/\bor Level\b/i, "o nivel"], [/\bLevel\b/i, "nivel"], [/use (Water|Fire|Thunder|Leaf|Moon|Sun|Ice|Shiny|Dusk|Dawn) Stone/i, (_, x) => "con Piedra " + { water: "Agua", fire: "Fuego", thunder: "Trueno", leaf: "Hoja", moon: "Lunar", sun: "Solar", ice: "Hielo", shiny: "Día", dusk: "Noche", dawn: "Alba" }[x.toLowerCase()]],
+  [/^use (.+?) (\d+) times/i, "usando $1 $2 veces"], [/^use /i, "con "], [/^trade holding /i, "intercambio con "], [/^trade with /i, "intercambio por "], [/^trade/i, "intercambio"], [/^hold /i, "llevando "], [/high friendship/i, "amistad alta"],
+  [/^after (.+) learned/i, "al aprender $1"], [/random based on personality/i, "al azar"], [/Daytime/i, "de día"], [/Nighttime/i, "de noche"], [/\bFemale\b/i, "hembra"], [/\bMale\b/i, "macho"], [/in grass/i, "en hierba"], [/under a full moon/i, "con luna llena"],
+  [/^with (.+) in party/i, "con $1 en el equipo"], [/outside /i, "fuera de "], [/^near /i, "cerca de "], [/achieve (\d+) critical hits in one battle/i, "$1 golpes críticos en un combate"], [/receive (\d+) recoil damage in battle/i, "$1 de daño de retroceso"], [/ in (Strong|Agile) Style/i, (_, x) => ` con estilo ${x === "Strong" ? "fuerte" : "rápido"}`], [/, or in Tower.*/i, ""], [/Attack ([<>=]) Defense/, "Ataque $1 Defensa"]];
+const cond = c => { for (const [a, b] of ES) c = c.replace(a, b); return esc(c && c[0].toUpperCase() + c.slice(1)); };
+function facts(m) {
+  const evo = m.evo.length ? [[0, m.evo[0][0], ""], ...m.evo] : [], total = m.stats.reduce((a, b) => a + b);
+  return `<div class="top"><h2>${esc(m.name)}</h2>${m.types.map(t => `<span class="type" style="--c:${type(t)[1]}">${esc(type(t)[0])}</span>`).join("")}</div>
+  <p>N.º ${m.id}, generación ${m.gen}. Mide ${num(m.height)} m y pesa ${num(m.weight)} kg.${m.abilities.length ? ` Habilidades: ${esc(m.abilities.join(", "))}.` : ""}</p>
+  <div><h3>Fuerza total: ${total}</h3>${m.stats.map((v, i) => `<div class="stat"><span>${STATS[i]}</span><b>${v}</b><i style="--w:${Math.min(100, v / 1.8)}%"></i></div>`).join("")}</div>
+  <div><h3>Evolución</h3><div class="evo">${evo.map(([from, id, c], i) => byId[id] ? `<div class="${id === m.id ? "me" : ""}"><canvas width="92" height="92" data-id="${id}"></canvas><span>${esc(byId[id].name)}<small>${i ? cond(c) + (from !== evo[i - 1][1] && byId[from] && from !== evo[0][1] ? ` (desde ${esc(byId[from].name)})` : "") : "Forma inicial"}</small></span></div>` : "").join("") || "No evoluciona."}</div></div>
+  ${m.moves.length ? `<div><h3>Ataques más fuertes</h3><div class="atk">${m.moves.map(([n, t, , p]) => `<div style="--c:${type(t)[1]}"><span title="${esc(type(t)[0])}"></span>${esc(n)}<b>${p || "–"}</b></div>`).join("")}</div></div>` : ""}`;
+}
+const VIEWS = {
+  title: () => `<h2>Adivina el Pokémon por su silueta</h2><p class="lead">De los cuatro nombres, dos son reales y dos inventados. Solo uno es el correcto. Tienes 3 vidas.</p><button class="start" id="go">Empezar</button><ol class="scores" id="top"></ol>`,
+  play: () => `<h2>¿Qué Pokémon es?</h2>${S.round.opts.map((o, i) => `<button class="opt" data-i="${i}"><span class="key">${i + 1}</span>${esc(o.n)}</button>`).join("")}`,
+  facts: () => {
+    const o = S.round.opts, p = o[S.picked], ok = p.k === "ok", list = k => o.filter(x => x.k === k).map(x => esc(x.n));
+    return `<button class="start" id="go">${S.lives ? "Siguiente" : "Fin de la partida"}</button><div class="card"><p class="verdict ${ok ? "ok" : "bad"}">${ok ? "¡Acierto!" : `Fallo. ${esc(p.n)} ${p.k === "fake" ? "no existe" : "es otro Pokémon"}.`}</p>${facts(byId[S.round.id])}<p>Inventados: ${list("fake").join(" y ")}. El otro real: ${list("real")}.</p></div>`;
+  },
+  over: () => `<h2>Fin de la partida</h2><p class="lead">${S.hits === 1 ? "1 acierto" : S.hits + " aciertos"}. Pon tus tres letras, o déjalas vacías.</p><div class="ini">${[0, 1, 2].map(i => `<div><button data-s="${i}" data-d="1" aria-label="Letra ${i + 1}: siguiente">▲</button><b></b><button data-s="${i}" data-d="-1" aria-label="Letra ${i + 1}: anterior">▼</button></div>`).join("")}</div><button class="start" id="save">Guardar</button><p class="note" id="err" role="alert"></p>`,
+  scores: () => `<h2>Mejores puntuaciones</h2><ol class="scores" id="top"></ol><button class="start" id="go">Jugar otra vez</button>`
+};
+function render() {
+  const v = S.view, art = $("art"), hidden = v === "play";
+  panel.innerHTML = VIEWS[v]();
+  $("hud").hidden = v === "title";
+  $("hits").textContent = S.hits;
+  $("lives").innerHTML = [0, 1, 2].map(i => `<i class="${i < S.lives ? "" : "lost"}"></i>`).join("");
+  $("lives").setAttribute("aria-label", `Vidas: ${S.lives}`);
+  const good = S.picked != null && S.round?.opts[S.picked].k === "ok";
+  $("screen").className = v === "facts" ? (good ? "ok" : "bad") : "";
+  const id = v === "title" ? 25 : S.round.id;
+  draw(art, byId[id] ? id : mons[0].id, hidden || v === "title");
+  art.setAttribute("aria-label", hidden || v === "title" ? "Silueta de un Pokémon" : byId[id].name);
+  art.classList.toggle("pop", v === "facts");
+  panel.querySelectorAll("canvas[data-id]").forEach(c => draw(c, +c.dataset.id));
+  if ($("top")) board($("top"));
+  if (v === "over") letters();
+  scrollTo(0, 0);
+}
+panel.onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.i) answer(+b.dataset.i);
+  else if (b.dataset.s) spin(+b.dataset.s, +b.dataset.d);
+  else if (b.id === "save") save();
+  else if (b.id === "go") S.view === "facts" ? go() : start();
+};
+addEventListener("keydown", e => {
+  if (!mons || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key, onButton = e.target.closest?.("button");
+  if (S.view === "play" && /^[1-4]$/.test(k)) return answer(k - 1);
+  if (S.view === "over") {
+    const i = k.length === 1 ? ABC.indexOf(k.toUpperCase()) : -1;
+    if (k === " " && onButton) return;
+    if (i >= 0) { S.ini[S.slot] = i; S.slot = Math.min(2, S.slot + 1); letters(); }
+    else if (k === "Backspace") { if (!S.ini[S.slot] && S.slot) S.slot--; S.ini[S.slot] = 0; letters(); }
+    else if (k === "ArrowUp") spin(S.slot, 1);
+    else if (k === "ArrowDown") spin(S.slot, -1);
+    else if (k === "ArrowLeft") { S.slot = Math.max(0, S.slot - 1); letters(); }
+    else if (k === "ArrowRight") { S.slot = Math.min(2, S.slot + 1); letters(); }
+    else if (k === "Enter" && !onButton && !e.repeat) save();
+    else return;
+    return e.preventDefault();
+  }
+  if (k === "Enter" && !onButton && !e.repeat && S.view !== "play") $("go")?.click();
+});
+
+/* ---------- carga ---------- */
+async function boot() {
+  try {
+    const r = await fetch("data/pokemon.json"); if (!r.ok) throw Error(r.status);
+    const rd = r.body.getReader(), parts = []; let n = 0;
+    for (let x; !(x = await rd.read()).done;) { parts.push(x.value); n += x.value.length; $("load").textContent = `Cargando Pokémon… ${Math.round(n / 1024)} KB`; }
+    mons = JSON.parse(await new Blob(parts).text());
+  } catch { $("load").textContent = "No se han podido cargar los Pokémon. Recarga la página."; return; }
+  mons.forEach((m, i) => m.at = i);
+  byId = Object.fromEntries(mons.map(m => [m.id, m]));
+  fake = nameMaker(mons.map(m => m.name));
+  render();
+}
+boot();
+}
