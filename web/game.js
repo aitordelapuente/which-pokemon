@@ -30,13 +30,13 @@ async function draw(cv, id, dark) {
 /* ---------- sonido ---------- */
 let audio, muted = false;
 try { muted = localStorage.getItem("wp-muted") === "1"; } catch {}
-function beep(notes) {
+function beep(notes, wave = "square", vol = .05) {
   if (muted) return;
   try {
     audio ??= new AudioContext(); audio.resume();
     notes.forEach(([f, d], i) => {
       const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * .09;
-      o.type = "square"; o.frequency.value = f; g.gain.setValueAtTime(.05, t); g.gain.exponentialRampToValueAtTime(.001, t + d);
+      o.type = wave; o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + d);
       o.connect(g).connect(audio.destination); o.start(t); o.stop(t + d);
     });
   } catch {}
@@ -93,9 +93,21 @@ function deal() { S.round = next ?? makeRound(); next = null; S.picked = null; S
 function answer(i) {
   if (S.view !== "play" || !S.round.opts[i]) return;
   S.picked = i; S.view = "facts";
-  if (S.round.opts[i].k === "ok") { S.hits++; beep([[523, .1], [659, .1], [784, .1], [1047, .25]]); } else { S.lives--; beep([[220, .2], [165, .2], [110, .4]]); }
+  if (S.round.opts[i].k === "ok") { S.hits++; beep([[523, .12], [659, .12], [784, .12], [1047, .4]], "square", .1); } else { S.lives--; beep([[196, .2], [156, .2], [117, .2], [78, .6]], "sawtooth", .16); }
   if (S.lives) next = makeRound();
   render();
+}
+// Tras el último fallo se pasa solo a las letras.
+const END_WAIT = 10;
+let ending;
+function countdown() {
+  clearInterval(ending);
+  if (S.view !== "facts" || S.lives) return;
+  const until = Date.now() + END_WAIT * 1000;
+  ending = setInterval(() => {
+    const left = Math.ceil((until - Date.now()) / 1000);
+    if (left > 0) $("left").textContent = left; else go();
+  }, 200);
 }
 const go = () => { if (S.lives) deal(); else { S.view = "over"; render(); } };
 async function save() {
@@ -131,7 +143,7 @@ const VIEWS = {
   play: () => `<h2>¿Qué Pokémon es?</h2>${S.round.opts.map((o, i) => `<button class="opt" data-i="${i}"><span class="key">${i + 1}</span>${esc(o.n)}</button>`).join("")}`,
   facts: () => {
     const o = S.round.opts, p = o[S.picked], ok = p.k === "ok", list = k => o.filter(x => x.k === k).map(x => esc(x.n));
-    return `<button class="start" id="go">${S.lives ? "Siguiente" : "Fin de la partida"}</button><div class="card"><p class="verdict ${ok ? "ok" : "bad"}">${ok ? "¡Acierto!" : `Fallo. ${esc(p.n)} ${p.k === "fake" ? "no existe" : "es otro Pokémon"}.`}</p>${facts(byId[S.round.id])}<p>Inventados: ${list("fake").join(" y ")}. El otro real: ${list("real")}.</p></div>`;
+    return `${S.lives ? `<button class="start" id="go">Siguiente</button>` : ""}<div class="card"><p class="verdict ${ok ? "ok" : "bad"}">${ok ? "¡Acierto!" : `Fallo. ${esc(p.n)} ${p.k === "fake" ? "no existe" : "es otro Pokémon"}.`}</p>${facts(byId[S.round.id])}<p>Inventados: ${list("fake").join(" y ")}. El otro real: ${list("real")}.</p></div>`;
   },
   over: () => `<h2>Fin de la partida</h2><p class="lead">${S.hits === 1 ? "1 acierto" : S.hits + " aciertos"}. Pon tus tres letras, o déjalas vacías.</p><div class="ini">${[0, 1, 2].map(i => `<div><button data-s="${i}" data-d="1" aria-label="Letra ${i + 1}: siguiente">▲</button><b></b><button data-s="${i}" data-d="-1" aria-label="Letra ${i + 1}: anterior">▼</button></div>`).join("")}</div><button class="start" id="save">Guardar</button><p class="note" id="err" role="alert"></p>`,
   scores: () => `<h2>Mejores puntuaciones</h2><ol class="scores" id="top"></ol><button class="start" id="go">Jugar otra vez</button>`
@@ -139,12 +151,14 @@ const VIEWS = {
 function render() {
   const v = S.view, art = $("art"), hidden = v === "play";
   panel.innerHTML = VIEWS[v]();
+  $("end").innerHTML = v === "facts" && !S.lives ? `<button class="start" id="go">Fin de la partida <span id="left" aria-hidden="true">${END_WAIT}</span></button>` : "";
+  countdown();
   $("hud").hidden = v === "title";
   $("hits").textContent = S.hits;
   $("lives").innerHTML = [0, 1, 2].map(i => `<i class="${i < S.lives ? "" : "lost"}"></i>`).join("");
   $("lives").setAttribute("aria-label", `Vidas: ${S.lives}`);
   const good = S.picked != null && S.round?.opts[S.picked].k === "ok";
-  $("screen").className = v === "facts" ? (good ? "ok" : "bad") : "";
+  $("screen").className = document.body.className = v === "facts" ? (good ? "ok" : "bad") : "";
   const id = v === "title" ? 25 : S.round.id;
   draw(art, byId[id] ? id : mons[0].id, hidden || v === "title");
   art.setAttribute("aria-label", hidden || v === "title" ? "Silueta de un Pokémon" : byId[id].name);
@@ -154,7 +168,7 @@ function render() {
   if (v === "over") letters();
   scrollTo(0, 0);
 }
-panel.onclick = e => {
+document.querySelector("main").onclick = e => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.i) answer(+b.dataset.i);
   else if (b.dataset.s) spin(+b.dataset.s, +b.dataset.d);

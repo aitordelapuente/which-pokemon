@@ -21,6 +21,10 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);width
 #rays{position:absolute;inset:-60%;background:repeating-conic-gradient(var(--sky) 0 12deg,var(--sky2) 12deg 24deg)}
 #screen.ok #rays{background:repeating-conic-gradient(var(--sun) 0 12deg,#ffe173 12deg 24deg)}
 #screen.bad #rays{background:repeating-conic-gradient(#8d93a6 0 12deg,#a3a9bb 12deg 24deg)}
+#flash{position:absolute;inset:0;opacity:0}
+#end{position:absolute;left:16px;right:16px;bottom:22px;display:grid;justify-items:center}
+#end:empty{display:none}
+#left{display:inline-block;min-width:1.2em;text-align:right}
 #art{position:relative;width:min(88%,460px);aspect-ratio:1}
 #panel{display:flex;flex-direction:column;justify-content:center;gap:14px}
 #panel>p{margin:0}
@@ -57,5 +61,13 @@ h2{margin:0;font-size:clamp(17px,2.3vw,24px);line-height:1.4;color:#fff}
 .scores .mine{color:var(--sun)}.scores .none{display:block}
 .note{color:#fff;font-size:15px}
 .row{display:flex;flex-wrap:wrap;gap:12px}
-@media(max-width:640px){#mute{margin-left:auto}main{grid-template-columns:minmax(0,1fr);align-content:start;margin-top:0}#screen{min-height:0;height:min(76vw,40vh)}#art{width:min(68vw,36vh)}#panel{justify-content:start}.opt{min-height:56px;font-size:18px;padding:8px 14px}h1{font-size:15px}header{gap:4px 16px}}
+@media(max-width:640px){#end{bottom:14px;left:6px;right:6px}#end .start{font-size:12px;padding:8px 12px;white-space:nowrap}#mute{margin-left:auto}main{grid-template-columns:minmax(0,1fr);align-content:start;margin-top:0}#screen{min-height:0;height:min(76vw,40vh)}#art{width:min(68vw,36vh)}#panel{justify-content:start}.opt{min-height:56px;font-size:18px;padding:8px 14px}h1{font-size:15px}header{gap:4px 16px}}
 @media(prefers-reduced-motion:no-preference){#art.pop{animation:pop .35s ease-out}@keyframes pop{0%{transform:scale(.8)}60%{transform:scale(1.07)}}}
+/* Dos parpadeos en un segundo: por debajo del límite de 3 que recomienda la accesibilidad. */
+.ok #flash{background:#17c653}.bad #flash{background:#ff1616}
+body.ok{--f:#17a34a}body.bad{--f:#5c0010}
+.ok #flash,.bad #flash{animation:flash 1s ease-out}
+body.ok,body.bad{animation:back 1s ease-out}
+@keyframes flash{0%,50%{opacity:1}35%,100%{opacity:0}}
+@keyframes back{0%,50%{background-color:var(--f)}35%,100%{background-color:var(--red)}}
+@media(prefers-reduced-motion:reduce){@keyframes flash{0%{opacity:.6}100%{opacity:0}}@keyframes back{0%,100%{background-color:var(--red)}}}
