@@ -51,6 +51,8 @@ h2{margin:0;font-size:clamp(17px,2.3vw,24px);line-height:1.4}
 .card h3{font-size:15px;margin:0 0 4px}
 .verdict{color:#fff;border:4px solid var(--ink);border-radius:16px;padding:14px 18px;text-align:center;font-weight:500;font-size:17px}
 .verdict b{display:block;font:400 clamp(22px,3.4vw,34px)/1.35 "Press Start 2P",ui-monospace,monospace}
+.result{display:flex;gap:12px;align-items:stretch}.result .verdict{flex:1;margin:0;display:grid;align-content:center}
+.result .start{flex:none;width:92px;padding:0;display:grid;place-items:center}.result svg{width:44px;height:36px}
 .ok.verdict{background:var(--ok)}.bad.verdict{background:#c3101b}
 .top{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
 .type{color:#fff;font-weight:500;font-size:14px;border-radius:99px;padding:2px 12px;background:var(--c)}
@@ -75,7 +77,7 @@ h2{margin:0;font-size:clamp(17px,2.3vw,24px);line-height:1.4}
 .row{display:flex;flex-wrap:wrap;gap:12px}
 @media(min-width:641px){#screen{position:sticky;top:20px;align-self:start;height:clamp(420px,calc(100vh - 150px),720px);min-height:0}}
 @media(max-width:900px){.gens{grid-template-columns:repeat(6,minmax(0,1fr))}.gens label:first-of-type{grid-column:span 3}}
-@media(max-width:640px){#end{bottom:14px;left:6px;right:6px}#end .start{font-size:12px;padding:8px 12px;white-space:nowrap}#mute{margin-left:auto}main{grid-template-columns:minmax(0,1fr);align-content:start;margin-top:0}#screen{min-height:0;height:min(76vw,40vh)}#art{width:min(68vw,36vh)}#panel{justify-content:start}.opt{min-height:56px;font-size:18px;padding:8px 14px}h1{font-size:15px}header{gap:4px 16px}}
+@media(max-width:640px){.result{gap:8px}.result .verdict{padding:12px 8px}.verdict b{font-size:19px}.result .start{width:76px}#end{bottom:14px;left:6px;right:6px}#end .start{font-size:12px;padding:8px 12px;white-space:nowrap}#mute{margin-left:auto}main{grid-template-columns:minmax(0,1fr);align-content:start;margin-top:0}#screen{min-height:0;height:min(76vw,40vh)}#art{width:min(68vw,36vh)}#panel{justify-content:start}.opt{min-height:56px;font-size:18px;padding:8px 14px}h1{font-size:15px}header{gap:4px 16px}}
 @media(prefers-reduced-motion:no-preference){#art.pop{animation:pop .35s ease-out}@keyframes pop{0%{transform:scale(.8)}60%{transform:scale(1.07)}}}
 /* Dos parpadeos en un segundo: por debajo del límite de 3 que recomienda la accesibilidad. */
 .ok #flash{background:#17c653}.bad #flash{background:#ff1616}

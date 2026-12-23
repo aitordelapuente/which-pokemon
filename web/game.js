@@ -60,7 +60,7 @@ const showMute = () => {
   $("mute").innerHTML = `<svg viewBox="0 0 12 10" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><path d="M0 3h2V2h1V1h1V0h1v10H4V9H3V8H2V7H0z"/><path d="${muted ? "M7 3h1v1h1v1h1V4h1V3h1v1h-1v1h-1v1h1v1h1v1h-1V7h-1V6H9v1H8v1H7V7h1V6h1V5H8V4H7z" : "M7 3h1v4H7zM9 1h1v8H9z"}"/></svg>`;
 };
 const toggleMute = () => { muted = !muted; showMute(); if (muted || S.view !== "title") playMusic(); try { localStorage.setItem("wp-muted", muted ? "1" : "0"); } catch {} };
-$("mute").onclick = toggleMute;
+$("mute").onclick = e => { e.currentTarget.blur(); toggleMute(); }; // sin foco, para que el espacio siga siendo "siguiente"
 showMute();
 
 /* ---------- puntuaciones: {id, aciertos, timestamp, nombre} ---------- */
@@ -158,7 +158,7 @@ const VIEWS = {
   play: () => `<h2>¿Qué Pokémon es?</h2>${S.round.opts.map((o, i) => `<button class="opt" data-i="${i}"><span class="key">${i + 1}</span>${esc(o.n)}</button>`).join("")}`,
   facts: () => {
     const o = S.round.opts, p = o[S.picked], ok = p.k === "ok";
-    return `<p class="verdict ${ok ? "ok" : "bad"}"><b>${ok ? "¡Acierto!" : "¡Fallo!"}</b>${ok ? "" : `${esc(p.n)} ${p.k === "fake" ? "no existe" : "es otro Pokémon"}`}</p>${S.lives ? `<button class="start" id="go">Siguiente</button>` : ""}<div class="card">${facts(byId[S.round.id])}</div>`;
+    return `<div class="result"><p class="verdict ${ok ? "ok" : "bad"}"><b>${ok ? "¡Acierto!" : "¡Fallo!"}</b>${ok ? "" : `${esc(p.n)} ${p.k === "fake" ? "no existe" : "es otro Pokémon"}`}</p>${S.lives ? `<button class="start" id="go" aria-label="Siguiente" title="Siguiente (espacio)"><svg viewBox="0 0 11 9" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><path d="M0 3h6V0h1v1h1v1h1v1h1v1h1v1h-1v1H9v1H8v1H7v1H6V6H0z"/></svg></button>` : ""}</div><div class="card">${facts(byId[S.round.id])}</div>`;
   },
   over: () => `<h2>Fin de la partida</h2><p class="lead">${S.hits === 1 ? "1 acierto" : S.hits + " aciertos"}. Pon tus tres letras, o déjalas vacías.</p><div class="ini">${[0, 1, 2].map(i => `<div><button data-s="${i}" data-d="1" aria-label="Letra ${i + 1}: siguiente">▲</button><b></b><button data-s="${i}" data-d="-1" aria-label="Letra ${i + 1}: anterior">▼</button></div>`).join("")}</div><button class="start" id="save">Guardar</button><p class="note" id="err" role="alert"></p>`,
   scores: () => `<h2>Mejores puntuaciones</h2><button class="start" id="go">Jugar otra vez</button><button class="alt" id="home">Cambiar de generación</button><ol class="scores" id="top"></ol>`
@@ -216,6 +216,7 @@ addEventListener("keydown", e => {
     else return;
     return e.preventDefault();
   }
+  if (k === " " && S.view === "facts" && !onButton) { e.preventDefault(); if (!e.repeat) go(); return; }
   if (k === "Enter" && !onButton && !e.repeat && S.view !== "play") $("go")?.click();
 });
 
