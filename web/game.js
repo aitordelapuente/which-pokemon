@@ -41,8 +41,12 @@ function beep(notes) {
     });
   } catch {}
 }
-const showMute = () => { $("mute").textContent = "Sonido: " + (muted ? "no" : "sí"); $("mute").setAttribute("aria-pressed", muted); };
-$("mute").onclick = () => { muted = !muted; showMute(); try { localStorage.setItem("wp-muted", muted ? "1" : "0"); } catch {} };
+const showMute = () => {
+  $("mute").setAttribute("aria-pressed", !muted);
+  $("mute").innerHTML = `<svg viewBox="0 0 12 10" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><path d="M0 3h2V2h1V1h1V0h1v10H4V9H3V8H2V7H0z"/><path d="${muted ? "M7 3h1v1h1v1h1V4h1V3h1v1h-1v1h-1v1h1v1h1v1h-1V7h-1V6H9v1H8v1H7V7h1V6h1V5H8V4H7z" : "M7 3h1v4H7zM9 1h1v8H9z"}"/></svg>`;
+};
+const toggleMute = () => { muted = !muted; showMute(); try { localStorage.setItem("wp-muted", muted ? "1" : "0"); } catch {} };
+$("mute").onclick = toggleMute;
 showMute();
 
 /* ---------- puntuaciones: {id, aciertos, timestamp, nombre} ---------- */
@@ -160,6 +164,7 @@ panel.onclick = e => {
 addEventListener("keydown", e => {
   if (!mons || e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key, onButton = e.target.closest?.("button");
+  if (k.toLowerCase() === "m" && S.view !== "over" && !e.repeat) return toggleMute(); // al firmar, la M es una letra
   if (S.view === "play" && /^[1-4]$/.test(k)) return answer(k - 1);
   if (S.view === "over") {
     const i = k.length === 1 ? ABC.indexOf(k.toUpperCase()) : -1;
