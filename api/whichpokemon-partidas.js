@@ -133,6 +133,10 @@ export default async function handler(req, res) {
       INSERT INTO whichpokemon_answers (game_id, ronda, pokemon_id, pokemon, elegido, resultado)
       VALUES (${b.id}, ${r.ronda}, ${r.pokemon_id}, ${r.pokemon}, ${r.elegido}, ${r.resultado}) ON CONFLICT DO NOTHING`);
     await sql.transaction(steps);
+    // En las pruebas se devuelve lo guardado de esa misma partida, para poder comprobarlo.
+    if (b.prueba === true && b.visita) {
+      return res.status(200).json((await sql`SELECT * FROM whichpokemon_jugadores WHERE id = ${b.id} AND prueba`)[0] ?? {});
+    }
     return res.status(204).end();
   } catch (e) {
     console.error(e);
