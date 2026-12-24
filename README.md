@@ -72,7 +72,7 @@ Cada partida se anota al empezar y con cada respuesta, se guarde o no la puntuac
 - Navegador y su versión, sistema, tipo de dispositivo, idioma y tamaño de pantalla.
 - Origen: el dominio desde el que llega, y `utm_source`, `utm_medium` y `utm_campaign` si van en la dirección.
 
-No se usan cookies ni ningún identificador, y no se sabe si un jugador vuelve. El navegador solo recuerda el sonido y la generación elegida. El aviso está en "Privacidad", en la portada. Los datos se borran a los 25 meses y no salen en el resumen público. Se consultan en Neon:
+No se usan cookies ni ningún identificador, y no se sabe si un jugador vuelve. El navegador solo recuerda el sonido y la generación elegida. El aviso está en "Qué se guarda", en la portada, junto a los enlaces a los avisos comunes del sitio (`/privacidad` y `/aviso-legal`). Los datos se borran a los 25 meses y no salen en el resumen público. Se consultan en Neon:
 
 ```sql
 SELECT pais, ciudad, dispositivo, count(*) AS partidas
